@@ -41,12 +41,44 @@ struct WindowEntry: Codable {
     var activeTab: Int?
     /// Terminal：工作目录
     var directory: String?
+    /// iTerm2: i pannelli della finestra
+    var terminalTabs: [TerminalTab]?
+}
+
+struct TerminalTab: Codable, Equatable {
+    var directory: String?
+    /// Connessione SSH aperta nel pannello, per esempio "ssh saturnone"
+    var ssh: String?
+
+    /// Comando da scrivere nella shell per tornare a questo punto (vale per fish, zsh e bash)
+    var restoreCommand: String? {
+        var parts: [String] = []
+        if let directory { parts.append("cd \(shellQuote(directory))") }
+        if directory != nil || ssh != nil { parts.append("clear") }
+        if let ssh { parts.append(ssh) }
+        return parts.isEmpty ? nil : parts.joined(separator: "; ")
+    }
 }
 
 struct Template: Codable {
     var name: String
     /// 从最后面到最前面的顺序（恢复时按这个顺序打开，最后一个在最上层）
     var windows: [WindowEntry]
+    /// Colore dello spazio, "#RRGGBB": torna quando ripristini
+    var color: String?
+
+    /// Vero se il contenuto è lo stesso: app, pannelli di Safari, cartelle e ssh.
+    /// Posizione delle finestre e pannello selezionato non contano, altrimenti segnalerebbe di continuo.
+    func hasSameContent(as other: [WindowEntry]) -> Bool {
+        windows.map(\.contentSignature).sorted() == other.map(\.contentSignature).sorted()
+    }
+}
+
+extension WindowEntry {
+    var contentSignature: String {
+        let tabs = (terminalTabs ?? []).map { "\($0.directory ?? "")\t\($0.ssh ?? "")" }
+        return ([bundleID, directory ?? ""] + (urls ?? []) + tabs).joined(separator: "\n")
+    }
 }
 
 private struct StoreFile: Codable {
@@ -54,6 +86,11 @@ private struct StoreFile: Codable {
     var templates: [Template]
     /// 桌面名字：桌面标识 → 名字
     var spaceNames: [String: String]?
+    /// Salvataggio collegato a ogni spazio: identificativo dello spazio → nome del salvataggio
+    var spaceTemplates: [String: String]?
+    var spaceColors: [String: String]?
+    /// Versione precedente all'ultimo aggiornamento, per poterlo annullare
+    var previous: [String: Template]?
 }
 
 // MARK: - 存储
@@ -76,8 +113,7 @@ final class TemplateStore {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         folderURL = support.appendingPathComponent("Spaceport", isDirectory: true)
         fileURL = folderURL.appendingPathComponent("templates.json")
-        file = StoreFile(newSpaceTemplate: Config.builtInTemplateName,
-                         templates: [TemplateStore.builtInTemplate()])
+        file = StoreFile(newSpaceTemplate: nil, templates: [])
         try? FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: true)
 
         if FileManager.default.fileExists(atPath: fileURL.path) {
@@ -93,7 +129,7 @@ final class TemplateStore {
         do {
             file = try JSONDecoder().decode(StoreFile.self, from: data)
         } catch {
-            log("templates.json 格式有误，已备份并继续使用之前的模板: \(error)")
+            log("templates.json non è valido: ne ho fatto una copia e continuo con i modelli precedenti: \(error)")
             let backup = folderURL.appendingPathComponent("templates.broken-\(Int(Date().timeIntervalSince1970)).json")
             try? FileManager.default.copyItem(at: fileURL, to: backup)
         }
@@ -115,7 +151,52 @@ final class TemplateStore {
     func delete(named name: String) {
         file.templates.removeAll { $0.name == name }
         if file.newSpaceTemplate == name { file.newSpaceTemplate = nil }
+        file.spaceTemplates = file.spaceTemplates?.filter { $0.value != name }
+        file.previous?[name] = nil
         save()
+    }
+
+    /// Salvataggio collegato allo spazio; se manca il collegamento, quello con lo stesso nome dello spazio
+    func linkedTemplate(forKey key: String) -> Template? {
+        if let name = file.spaceTemplates?[key], let linked = template(named: name) { return linked }
+        return spaceName(forKey: key).flatMap(template(named:))
+    }
+
+    func link(_ name: String, toKey key: String) {
+        var links = file.spaceTemplates ?? [:]
+        links[key] = name
+        file.spaceTemplates = links
+        save()
+    }
+
+    /// Toglie nome e collegamento allo spazio. Il salvataggio resta.
+    func forgetSpace(_ key: String) {
+        file.spaceNames?[key] = nil
+        file.spaceTemplates?[key] = nil
+        file.spaceColors?[key] = nil
+        save()
+    }
+
+    func isTagged(_ key: String) -> Bool {
+        file.spaceNames?[key] != nil || file.spaceTemplates?[key] != nil
+    }
+
+    /// Sostituisce le finestre di un salvataggio e tiene da parte la versione precedente
+    func update(named name: String, windows: [WindowEntry]) {
+        guard let old = template(named: name) else { return }
+        var previous = file.previous ?? [:]
+        previous[name] = old
+        file.previous = previous
+        upsert(Template(name: name, windows: windows, color: old.color))
+    }
+
+    func canUndoUpdate(named name: String) -> Bool { file.previous?[name] != nil }
+
+    func undoUpdate(named name: String) {
+        guard var old = file.previous?[name] else { return }
+        old.color = template(named: name)?.color // l'annullamento riguarda le finestre, non il colore
+        file.previous?[name] = nil
+        upsert(old)
     }
 
     func setNewSpaceTemplate(_ name: String?) {
@@ -134,23 +215,48 @@ final class TemplateStore {
         save()
     }
 
+    func spaceColor(forKey key: String) -> String? {
+        file.spaceColors?[key]
+    }
+
+    /// Cambia il colore dello spazio e del suo salvataggio. nil = colore di sistema.
+    func setSpaceColor(_ hex: String?, forKey key: String) {
+        var colors = file.spaceColors ?? [:]
+        colors[key] = hex
+        file.spaceColors = colors
+        if let linked = linkedTemplate(forKey: key),
+           let i = file.templates.firstIndex(where: { $0.name == linked.name }) {
+            file.templates[i].color = hex
+        }
+        save()
+    }
+
+    /// Rinomina un salvataggio mantenendo i collegamenti. Falso se il nome è vuoto o già usato.
+    func renameTemplate(_ old: String, to new: String) -> Bool {
+        guard !new.isEmpty, template(named: new) == nil,
+              let i = file.templates.firstIndex(where: { $0.name == old }) else { return false }
+        // Rendo espliciti i collegamenti che si basavano solo sul nome
+        var links = file.spaceTemplates ?? [:]
+        for (key, name) in file.spaceNames ?? [:] where name == old && links[key] == nil { links[key] = old }
+        file.spaceTemplates = links.mapValues { $0 == old ? new : $0 }
+        file.templates[i].name = new
+        if file.newSpaceTemplate == old { file.newSpaceTemplate = new }
+        if var previous = file.previous?[old] {
+            previous.name = new
+            file.previous?[old] = nil
+            file.previous?[new] = previous
+        }
+        save()
+        return true
+    }
+
     private func save() {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
         do {
             try encoder.encode(file).write(to: fileURL, options: .atomic)
         } catch {
-            log("保存模板失败: \(error)")
+            log("Salvataggio non riuscito: \(error)")
         }
-    }
-
-    /// 内置模板：Edge 左 60%，Terminal 右 40%
-    static func builtInTemplate() -> Template {
-        Template(name: Config.builtInTemplateName, windows: [
-            WindowEntry(bundleID: "com.microsoft.edgemac", appName: "Microsoft Edge",
-                        frame: RelRect(x: 0.005, y: 0.01, w: 0.59, h: 0.98)),
-            WindowEntry(bundleID: Config.terminalBundleID, appName: "Terminal",
-                        frame: RelRect(x: 0.605, y: 0.01, w: 0.39, h: 0.98)),
-        ])
     }
 }

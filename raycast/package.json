@@ -1,0 +1,58 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "spaceport",
+  "title": "Spaceport",
+  "description": "Passa da uno spazio all'altro e gestisci nomi, colori e salvataggi di Spaceport",
+  "icon": "icon.png",
+  "author": "sammosna",
+  "license": "MIT",
+  "platforms": ["macOS"],
+  "categories": ["Productivity", "System"],
+  "commands": [
+    {
+      "name": "spaces",
+      "title": "Spazi",
+      "subtitle": "Spaceport",
+      "description": "Cerca uno spazio e passaci, oppure cambia nome, colore e salvataggi",
+      "keywords": ["spaces", "scrivania", "desktop", "mission control"],
+      "mode": "view"
+    },
+    {
+      "name": "previous-space",
+      "title": "Spazio precedente",
+      "subtitle": "Spaceport",
+      "description": "Torna all'ultimo spazio in cui eri",
+      "keywords": ["spaces", "scrivania", "indietro"],
+      "mode": "no-view"
+    },
+    {
+      "name": "save-space",
+      "title": "Salva spazio",
+      "subtitle": "Spaceport",
+      "description": "Salva lo spazio corrente. Senza nome aggiorna il suo salvataggio",
+      "keywords": ["spaces", "scrivania", "aggiorna"],
+      "mode": "no-view",
+      "arguments": [
+        {
+          "name": "name",
+          "type": "text",
+          "placeholder": "Nome (facoltativo)",
+          "required": false
+        }
+      ]
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "2.18.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.5",
+    "@types/react": "19.3.0",
+    "typescript": "^5.9.0"
+  },
+  "scripts": {
+    "build": "ray build",
+    "release": "ray build -e dist",
+    "dev": "ray develop"
+  }
+}

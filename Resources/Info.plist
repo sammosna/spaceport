@@ -8,6 +8,8 @@
     <string>Spaceport</string>
     <key>CFBundleExecutable</key>
     <string>Spaceport</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -19,6 +21,6 @@
     <key>LSUIElement</key>
     <true/>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Spaceport controls your browser and Terminal to save and restore tabs, working folders and window positions. / Spaceport 需要控制浏览器和 Terminal，以便保存与恢复标签页、工作目录和窗口位置。</string>
+    <string>Spaceport legge e riapre finestre, pannelli e cartelle per salvare e ripristinare i tuoi spazi.</string>
 </dict>
 </plist>

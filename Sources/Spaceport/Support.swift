@@ -8,6 +8,16 @@ enum Config {
     /// 只有新桌面上没有任何普通窗口时才自动套用模板
     /// （如果你有"分配给所有桌面"的 App，把它改成 false）
     static let requireEmptySpace = true
+    /// Ogni quanti secondi confrontare lo spazio aperto con il suo salvataggio
+    static let checkInterval: TimeInterval = 5
+    /// Ogni quanti secondi controllare se lo spazio è rimasto senza finestre (controllo molto leggero)
+    static let emptyCheckInterval: TimeInterval = 1
+    /// Mission Control: attesa, dopo il gesto e l'apertura, perché la barra degli spazi sia tutta visibile
+    static let barSettleDelay: TimeInterval = 0.15
+    /// Dopo un gesto di chiusura, quanto aspettare prima di considerarlo annullato e rimostrare i nomi
+    static let barCancelDelay: TimeInterval = 0.7
+    /// Per quanto la barra deve restare ferma, per esempio dopo che si espande
+    static let barStillDelay: TimeInterval = 0.08
 
     /// 这些浏览器会额外保存/恢复标签页网址（它们的 AppleScript 接口相同）
     static let chromiumBrowsers: Set<String> = [
@@ -18,8 +28,8 @@ enum Config {
     ]
     /// Terminal 会额外保存/恢复工作目录
     static let terminalBundleID = "com.apple.Terminal"
-
-    static let builtInTemplateName = "Edge + Terminal"
+    static let safariBundleID = "com.apple.Safari"
+    static let iTermBundleID = "com.googlecode.iterm2"
 
     /// 版本号来自 Info.plist（由 scripts/build.sh 从 VERSION 文件写入）
     static var version: String {
@@ -30,9 +40,9 @@ enum Config {
 
 // MARK: - 界面语言
 
-/// 系统首选语言是中文时显示中文，否则显示英文
-func L(_ zh: String, _ en: String) -> String {
-    Locale.preferredLanguages.first?.hasPrefix("zh") == true ? zh : en
+/// Cinese se è la lingua di sistema, altrimenti italiano
+func L(_ zh: String, _ it: String) -> String {
+    Locale.preferredLanguages.first?.hasPrefix("zh") == true ? zh : it
 }
 
 // MARK: - 日志
@@ -81,9 +91,9 @@ func runAppleScript(_ source: String) -> String? {
     var error: NSDictionary?
     let result = NSAppleScript(source: source)?.executeAndReturnError(&error)
     if let error {
-        log("AppleScript 出错: \(error)")
+        log("Errore AppleScript: \(error)")
         if (error[NSAppleScript.errorNumber] as? Int) == -1743 {
-            log("没有自动化权限：系统设置 → 隐私与安全性 → 自动化 → Spaceport，勾选对应 App")
+            log("Manca il permesso: Impostazioni di Sistema → Privacy e sicurezza → Automazione → Spaceport")
         }
         return nil
     }

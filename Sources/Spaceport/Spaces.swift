@@ -72,9 +72,46 @@ enum Spaces {
         for display in displays() {
             for space in (display["Spaces"] as? [[String: Any]]) ?? [] where Self.spaceID(space) == spaceID {
                 if let uuid = space["uuid"] as? String, !uuid.isEmpty { return uuid }
+                // La prima scrivania di ogni monitor non ha uuid: uso il monitor, che non cambia al riavvio
+                return "prima:\(display["Display Identifier"] as? String ?? "Main")"
             }
         }
         return "id:\(spaceID)"
+    }
+
+    /// Spazi di un monitor nell'ordine di Mission Control, compresi quelli a schermo intero
+    static func orderedKeys(on screen: NSScreen) -> [String] {
+        guard let display = display(for: screen) else { return [] }
+        return ((display["Spaces"] as? [[String: Any]]) ?? []).map { spaceID($0).map(persistentKey(for:)) ?? "" }
+    }
+
+    /// Spazio corrente di un monitor, anche se è a schermo intero
+    static func currentKey(on screen: NSScreen) -> String? {
+        guard let space = display(for: screen)?["Current Space"] as? [String: Any] else { return nil }
+        return spaceID(space).map(persistentKey(for:))
+    }
+
+    private static func display(for screen: NSScreen) -> [String: Any]? {
+        let all = displays()
+        let match = all.first { display in
+            let id = display["Display Identifier"] as? String ?? ""
+            return Self.screen(forDisplayIdentifier: id)?.frame == screen.frame
+        }
+        return match ?? (all.count == 1 ? all.first : nil)
+    }
+
+    /// Spazi normali di tutti i monitor, nell'ordine e con la numerazione di Mission Control
+    static func numbered() -> [(key: String, number: Int, isCurrent: Bool)] {
+        let current = Set(currentSpacePerDisplay().map(\.spaceID))
+        let ids = displays().flatMap { ($0["Spaces"] as? [[String: Any]]) ?? [] }
+            .filter { ($0["type"] as? NSNumber)?.intValue == 0 }
+            .compactMap(spaceID)
+        return ids.enumerated().map { (persistentKey(for: $1), $0 + 1, current.contains($1)) }
+    }
+
+    /// Identificativi di tutti gli spazi normali esistenti
+    static func allKeys() -> Set<String> {
+        Set(userSpaces().map(persistentKey(for:)))
     }
 
     private static func screen(forDisplayIdentifier identifier: String) -> NSScreen? {
@@ -93,6 +130,8 @@ enum Spaces {
 // MARK: - 当前桌面上的窗口
 
 struct ScreenWindow {
+    /// Numero di finestra del sistema: Safari, iTerm2 e Terminal lo usano come id in AppleScript
+    let number: Int
     let pid: pid_t
     let bundleID: String
     let appName: String
@@ -103,7 +142,7 @@ struct ScreenWindow {
 enum WindowList {
     private static let ignoredOwners: Set<String> = [
         "Window Server", "Dock", "SystemUIServer", "Control Center",
-        "Notification Center", "WindowManager", "Spaceport",
+        "Notification Center", "WindowManager", "Spaceport", "Raycast",
     ]
 
     /// 当前桌面上看得见的普通 App 窗口，从最前到最后
@@ -126,7 +165,8 @@ enum WindowList {
                   let app = NSRunningApplication(processIdentifier: pid),
                   let bundleID = app.bundleIdentifier
             else { continue }
-            result.append(ScreenWindow(pid: pid, bundleID: bundleID,
+            let number = (w[kCGWindowNumber as String] as? NSNumber)?.intValue ?? 0
+            result.append(ScreenWindow(number: number, pid: pid, bundleID: bundleID,
                                        appName: app.localizedName ?? owner, bounds: bounds))
         }
         return result

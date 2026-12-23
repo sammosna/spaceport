@@ -1,6 +1,10 @@
 import Cocoa
 import ApplicationServices
 
+/// Numero di finestra di un elemento AX (API privata, usata anche da yabai e AltTab)
+@_silgen_name("_AXUIElementGetWindow")
+private func _AXUIElementGetWindow(_ element: AXUIElement, _ number: UnsafeMutablePointer<UInt32>) -> AXError
+
 /// 辅助功能（Accessibility）API：用来摆放任意 App 的窗口、点"新建窗口"菜单
 enum AX {
     static func isTrusted(prompt: Bool) -> Bool {
@@ -29,6 +33,33 @@ enum AX {
         }
     }
 
+    /// Posizione e dimensioni sullo schermo, con origine in alto a sinistra
+    static func frame(_ element: AXUIElement) -> CGRect? {
+        guard let position: AXValue = attribute(element, kAXPositionAttribute),
+              let extent: AXValue = attribute(element, kAXSizeAttribute) else { return nil }
+        var origin = CGPoint.zero
+        var size = CGSize.zero
+        guard AXValueGetValue(position, .cgPoint, &origin), AXValueGetValue(extent, .cgSize, &size) else { return nil }
+        return CGRect(origin: origin, size: size)
+    }
+
+    static func child(_ element: AXUIElement, identifier: String) -> AXUIElement? {
+        children(element).first { child in
+            let id: String? = attribute(child, kAXIdentifierAttribute)
+            return id == identifier
+        }
+    }
+
+    static func minimizedWindowNumbers(pid: pid_t) -> Set<Int> {
+        let all: [AXUIElement] = attribute(AXUIElementCreateApplication(pid), kAXWindowsAttribute) ?? []
+        var numbers = Set<Int>()
+        for window in all where (attribute(window, kAXMinimizedAttribute) ?? false) {
+            var number: UInt32 = 0
+            if _AXUIElementGetWindow(window, &number) == .success { numbers.insert(Int(number)) }
+        }
+        return numbers
+    }
+
     static func setFrame(_ window: AXUIElement, _ rect: CGRect) {
         var origin = rect.origin
         var size = rect.size
@@ -43,20 +74,18 @@ enum AX {
         AXUIElementPerformAction(window, kAXRaiseAction as CFString)
     }
 
-    /// 在 App 的菜单里找到快捷键是 ⌘N 的项（新建窗口/新建文稿）并点击。
-    /// 不需要把 App 切到前台，所以不会跳到别的桌面。
+    /// Cerca nei menu "Nuova finestra" e la preme, senza portare l'app in primo piano.
+    /// Cerca il titolo e non ⌘N: in molte app ⌘N crea un elemento, una nota o un messaggio.
     @discardableResult
     static func pressNewWindowMenuItem(pid: pid_t) -> Bool {
         let app = AXUIElementCreateApplication(pid)
         guard let menuBar: AXUIElement = attribute(app, kAXMenuBarAttribute) else { return false }
-        for barItem in children(menuBar).dropFirst() { // 跳过  菜单
+        for barItem in children(menuBar).dropFirst() { // salta il menu Apple
             for menu in children(barItem) {
                 for item in children(menu) {
-                    let key: String? = attribute(item, kAXMenuItemCmdCharAttribute)
-                    let modifiers: Int? = attribute(item, kAXMenuItemCmdModifiersAttribute)
+                    let title: String = attribute(item, kAXTitleAttribute) ?? ""
                     let enabled: Bool = attribute(item, kAXEnabledAttribute) ?? false
-                    // modifiers == 0 表示只按 ⌘
-                    if key?.uppercased() == "N", modifiers == 0, enabled {
+                    if enabled, isNewWindowTitle(title), children(item).isEmpty {
                         return AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
                     }
                 }
@@ -64,4 +93,12 @@ enum AX {
         }
         return false
     }
+}
+
+/// "Nuova finestra", "Nuova finestra Finder", "New Window", "New Finder Window", "Nouvelle fenêtre"
+func isNewWindowTitle(_ title: String) -> Bool {
+    let t = title.lowercased()
+    if ["privat", "incognito", "privée"].contains(where: { t.contains($0) }) { return false }
+    return t.hasPrefix("nuova finestra") || t.hasPrefix("nouvelle fenêtre")
+        || t.range(of: "^new (\\w+ )?window$", options: .regularExpression) != nil
 }
