@@ -1,0 +1,32 @@
+version: 50
+jobs:
+- name: Sync to GitHub
+  steps:
+  - type: CheckoutStep
+    name: checkout
+    cloneCredential:
+      type: DefaultCredential
+    withLfs: false
+    withSubmodules: false
+    condition: SUCCESSFUL
+    optional: false
+  - type: CommandStep
+    name: sync
+    runInContainer: true
+    image: alpine/git
+    interpreter:
+      type: PosixInterpreter
+      shell: sh
+      commands: |
+        MIRROR_USER=x-access-token MIRROR_TOKEN='@secret:github-token@' \
+          sh .mirror/sync.sh 'https://github.com/sammosna/spaceport.git' main
+    runAs: "0:0"
+    useTTY: false
+    condition: SUCCESSFUL
+    optional: false
+  triggers:
+  - type: BranchUpdateTrigger
+    branches: main
+    userMatch: anyone
+  retryCondition: never
+  timeout: 600

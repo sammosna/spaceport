@@ -1,0 +1,20 @@
+name: Sync to OneDev
+on:
+  push:
+    branches: [main, 'claude/**']
+permissions:
+  contents: read
+concurrency:
+  group: onedev-${{ github.ref }}
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - env:
+          MIRROR_USER: ${{ vars.ONEDEV_USER }}
+          MIRROR_TOKEN: ${{ secrets.ONEDEV_TOKEN }}
+          URL: ${{ vars.ONEDEV_URL }}
+        run: sh .mirror/sync.sh "$URL" "$GITHUB_REF_NAME"
