@@ -50,36 +50,56 @@ Il nome dello spazio è sempre al centro della barra dei menu.
 
 ## Installazione
 
-Servono macOS Sequoia e gli strumenti da riga di comando di Xcode (`xcode-select --install`). Xcode non serve.
+Serve macOS Sequoia. Incolla nel terminale:
 
 ```sh
-make install
+curl -fsSL https://raw.githubusercontent.com/sammosna/spaceport/main/scripts/install-app.sh | bash
 ```
 
-Al primo avvio concedi i permessi **Accessibilità** e **Automazione**.
-
-Per l'estensione Raycast servono anche [Bun](https://bun.sh) e Node:
-
-```sh
-cd raycast
-bun install
-bun run release
-```
+Installa l'app in `~/Applications` e la avvia al login. Concedi i permessi **Accessibilità** e **Automazione** quando macOS li chiede. Per aggiornarla usa lo stesso comando: i salvataggi restano, i permessi vanno concessi di nuovo.
 
 <details>
-<summary>Aggiornare l'app</summary>
+<summary>Installazione a mano</summary>
 
-A ogni compilazione cambia la firma, quindi i permessi vanno concessi di nuovo:
+1. Scarica `Spaceport.zip` dall'[ultima release](https://github.com/sammosna/spaceport/releases/latest) ed estrailo.
+2. Sposta `Spaceport.app` in Applicazioni e aprila.
+3. L'app non è autenticata da Apple, quindi macOS la blocca: vai in **Impostazioni di Sistema → Privacy e sicurezza** e scegli **Apri comunque**.
+
+In questo modo non si avvia da sola al login.
+
+</details>
+
+<details>
+<summary>Compilazione dal codice</summary>
+
+Bastano gli strumenti da riga di comando di Xcode (`xcode-select --install`), senza Xcode:
 
 ```sh
-tccutil reset Accessibility local.spaceport
-tccutil reset AppleEvents local.spaceport
+git clone https://github.com/sammosna/spaceport.git
+cd spaceport
 make install
 ```
 
 </details>
 
-Per rimuoverla usa `make uninstall`: i salvataggi restano.
+### Estensione Raycast
+
+Si installa dal codice e richiede [Bun](https://bun.sh) e Node:
+
+```sh
+git clone https://github.com/sammosna/spaceport.git
+cd spaceport/raycast
+bun install
+bun run release
+```
+
+### Disinstallazione
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/sammosna/spaceport/main/scripts/uninstall.sh | bash
+```
+
+I salvataggi restano in `~/Library/Application Support/Spaceport`.
 
 ## Primi passi
 

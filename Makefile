@@ -1,4 +1,4 @@
-.PHONY: build universal install uninstall run logs clean
+.PHONY: build universal install uninstall release run logs clean
 
 build:
 	./scripts/build.sh
@@ -11,6 +11,9 @@ install:
 
 uninstall:
 	./scripts/uninstall.sh
+
+release:
+	./scripts/release.sh "$(V)"
 
 run: build
 	./build/Spaceport.app/Contents/MacOS/Spaceport

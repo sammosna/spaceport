@@ -18,6 +18,7 @@ App macOS da barra dei menu che dà nome e colore agli spazi virtuali (Mission C
 make install     # compila, installa in ~/Applications e riavvia (LaunchAgent local.spaceport)
 make logs        # ~/Library/Logs/Spaceport.log
 make build       # solo compilazione in build/
+make release V=0.2.0   # compila e pubblica la release su GitHub
 
 # Estensione, da raycast/
 bun install
@@ -26,14 +27,16 @@ bun run release  # versione definitiva in ~/.config/raycast/extensions/spaceport
 bunx tsc --noEmit
 ```
 
-La firma è ad hoc e cambia a ogni compilazione, quindi i permessi concessi non valgono più. **Prima** di `make install`:
-
-```sh
-tccutil reset Accessibility local.spaceport
-tccutil reset AppleEvents local.spaceport
-```
+La firma è ad hoc e cambia a ogni compilazione, quindi i permessi concessi non valgono più: `install-app.sh` li azzera e macOS li richiede.
 
 Non ci sono test automatici: dopo una modifica verifica che compili senza avvisi e prova sul Mac (vedi "Prove manuali").
+
+## Pubblicazione
+
+- `origin` è OneDev. Un job copia **solo `main`**, non i tag, su [GitHub](https://github.com/sammosna/spaceport) (`.onedev-buildspec.yml`, `.mirror/sync.sh`).
+- `make release` compila in locale (Apple Silicon e Intel), invia a OneDev, aspetta che il commit sia su GitHub e lì crea la release con `gh`. Non si usano i runner macOS di GitHub.
+- Il file della release deve chiamarsi `Spaceport.zip`: `install-app.sh` lo scarica da `releases/latest`.
+- L'app non è autenticata da Apple. Scaricata con `curl` non viene messa in quarantena; dal browser sì.
 
 ## Mappa del codice
 
