@@ -39,6 +39,9 @@ enum Restore {
                 if runAppleScript(safariScript(entry, rect)) == nil { skipped.append(entry.appName) }
             } else if entry.bundleID == Config.iTermBundleID {
                 if runAppleScript(iTermScript(entry, rect)) == nil { skipped.append(entry.appName) }
+            } else if let missing = entry.targets.first(where: { !FileManager.default.fileExists(atPath: $0) }) {
+                log("\(entry.appName): non trovo \(missing)")
+                skipped.append("\(entry.appName) (manca \((missing as NSString).lastPathComponent))")
             } else if !axOK || !openAppWindow(entry, rect, on: screen) {
                 skipped.append(entry.appName)
             }
@@ -53,7 +56,7 @@ enum Restore {
         return skipped
     }
 
-    private static func isScriptable(_ bundleID: String) -> Bool {
+    static func isScriptable(_ bundleID: String) -> Bool {
         Config.chromiumBrowsers.contains(bundleID)
             || [Config.terminalBundleID, Config.safariBundleID, Config.iTermBundleID].contains(bundleID)
     }
@@ -193,42 +196,50 @@ enum Restore {
     // MARK: 其他 App：通过辅助功能 API
 
     private static func openAppWindow(_ entry: WindowEntry, _ rect: CGRect, on screen: NSScreen) -> Bool {
+        let id = entry.bundleID
         var window: AXUIElement?
 
-        if let app = NSRunningApplication.runningApplications(withBundleIdentifier: entry.bundleID).first {
-            // Già aperta: uso "Nuova finestra" e aspetto che compaia
-            window = newWindow(pid: app.processIdentifier) {
-                AX.pressNewWindowMenuItem(pid: app.processIdentifier)
-            }
-            // App a finestra singola già aperta in questo spazio: la rimetto solo in posizione
-            if window == nil, WindowList.onCurrentSpace(on: screen).contains(where: { $0.pid == app.processIdentifier }) {
-                window = AX.windows(pid: app.processIdentifier).first
+        if let pid = NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.processIdentifier {
+            if !entry.targets.isEmpty {
+                window = newWindow(pid: pid, timeout: 8) { openTargets(entry, rect, background: true) }
+            } else {
+                window = newWindow(pid: pid) { AX.pressNewWindowMenuItem(pid: pid) }
+                // App a finestra singola già aperta in questo spazio: la rimetto solo in posizione
+                if window == nil, WindowList.onCurrentSpace(on: screen).contains(where: { $0.pid == pid }) {
+                    window = AX.windows(pid: pid).first
+                }
+                // In esecuzione ma senza finestre (l'avevi chiusa): riaprirla la fa comparire qui
+                if window == nil, !WindowList.hasWindowsAnywhere(pid: pid) {
+                    window = newWindow(pid: pid) { launchProcess("/usr/bin/open", ["-b", id]) }
+                }
             }
         } else {
-            // 没运行：启动它，通常会在当前桌面打开第一个窗口
-            _ = runProcess("/usr/bin/open", ["-b", entry.bundleID])
+            // Non in esecuzione: di solito apre la prima finestra nello spazio corrente
+            guard entry.targets.isEmpty ? launchProcess("/usr/bin/open", ["-b", id]) : openTargets(entry, rect, background: false) else {
+                return false
+            }
             var pid: pid_t = 0
             waitUntil(timeout: 10) {
-                if let app = NSRunningApplication.runningApplications(withBundleIdentifier: entry.bundleID).first {
-                    pid = app.processIdentifier
-                    return true
-                }
-                return false
+                pid = NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.processIdentifier ?? 0
+                return pid != 0
             }
             guard pid != 0 else {
                 log("\(entry.appName) non si è avviata in tempo, la salto")
                 return false
             }
-            waitUntil(timeout: 6) { !AX.windows(pid: pid).isEmpty }
-            let app = AXUIElementCreateApplication(pid)
-            window = AX.attribute(app, kAXMainWindowAttribute) ?? AX.windows(pid: pid).first
-            if window == nil {
+            // All'avvio un'app può riaprire anche altre finestre: cerco quella giusta
+            waitUntil(timeout: entry.targets.isEmpty ? 6 : 10) {
+                window = AX.windows(pid: pid).first { shows(entry, $0) }
+                return window != nil
+            }
+            window = window ?? AX.windows(pid: pid).first
+            if window == nil, entry.targets.isEmpty {
                 window = newWindow(pid: pid) { AX.pressNewWindowMenuItem(pid: pid) }
             }
         }
 
         guard let window else {
-            log("\(entry.appName) è già aperta e non ha il comando «Nuova finestra», la salto")
+            log("\(entry.appName): nessuna nuova finestra in questo spazio, la salto")
             return false
         }
         AX.setFrame(window, rect)
@@ -236,12 +247,47 @@ enum Restore {
         return true
     }
 
+    /// Apre cartella, documento o progetto in una nuova finestra
+    private static func openTargets(_ entry: WindowEntry, _ rect: CGRect, background: Bool) -> Bool {
+        if entry.bundleID == Config.finderBundleID, let folder = entry.document {
+            return runAppleScript(finderScript(folder, rect)) != nil
+        }
+        if let command = Editors.command(for: entry.bundleID) {
+            return launchProcess(command, ["-n"] + entry.targets)
+        }
+        // -g: senza portare l'app in primo piano, che potrebbe far cambiare spazio
+        return launchProcess("/usr/bin/open", (background ? ["-g"] : []) + ["-b", entry.bundleID] + entry.targets)
+    }
+
+    static func finderScript(_ folder: String, _ rect: CGRect) -> String {
+        """
+        set f to (POSIX file \(appleScriptString(folder))) as alias
+        with timeout of 5 seconds
+            tell application id "\(Config.finderBundleID)"
+                set w to make new Finder window to f
+                set bounds of w to \(Geometry.appleScriptBounds(rect))
+            end tell
+        end timeout
+        """
+    }
+
+    /// Vero se la finestra mostra quello che era stato salvato
+    private static func shows(_ entry: WindowEntry, _ window: AXUIElement) -> Bool {
+        if let project = entry.project?.first {
+            let title: String = AX.attribute(window, kAXTitleAttribute) ?? ""
+            return title.hasPrefix((project as NSString).lastPathComponent)
+        }
+        guard let document = entry.document else { return true }
+        let url: String? = AX.attribute(window, kAXDocumentAttribute)
+        return url.flatMap(AX.filePath) == document
+    }
+
     /// 执行 action，然后等一个之前没有的窗口出现
-    private static func newWindow(pid: pid_t, action: () -> Bool) -> AXUIElement? {
+    private static func newWindow(pid: pid_t, timeout: TimeInterval = 4, action: () -> Bool) -> AXUIElement? {
         let before = AX.windows(pid: pid)
         guard action() else { return nil }
         var found: AXUIElement?
-        waitUntil(timeout: 4) {
+        waitUntil(timeout: timeout) {
             found = AX.windows(pid: pid).first { w in !before.contains { CFEqual($0, w) } }
             return found != nil
         }

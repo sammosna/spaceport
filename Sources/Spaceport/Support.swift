@@ -30,6 +30,7 @@ enum Config {
     static let terminalBundleID = "com.apple.Terminal"
     static let safariBundleID = "com.apple.Safari"
     static let iTermBundleID = "com.googlecode.iterm2"
+    static let finderBundleID = "com.apple.finder"
 
     /// 版本号来自 Info.plist（由 scripts/build.sh 从 VERSION 文件写入）
     static var version: String {
@@ -83,6 +84,20 @@ func runProcess(_ path: String, _ args: [String]) -> String {
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
     return String(data: data, encoding: .utf8) ?? ""
+}
+
+/// Avvia un comando senza aspettare che finisca
+func launchProcess(_ path: String, _ args: [String]) -> Bool {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: path)
+    process.arguments = args
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    do { try process.run() } catch {
+        log("Non riesco ad avviare \(path): \(error)")
+        return false
+    }
+    return true
 }
 
 /// 执行 AppleScript，成功返回结果文本，失败返回 nil

@@ -185,7 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return nil
     }
 
-    private static let incompleteError = "Safari o il terminale non ha risposto. Il salvataggio precedente è intatto. Riprova, oppure controlla Privacy e sicurezza → Automazione → Spaceport."
+    private static let incompleteError = "Un'app non ha risposto. Il salvataggio precedente è intatto. Riprova, oppure controlla che Spaceport sia attivo in Privacy e sicurezza → Accessibilità e Automazione."
 
     @objc private func updateFromMenu() {
         let mouse = Geometry.screenUnderMouse()
@@ -604,7 +604,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
 
-        let warning = captured.complete ? "" : L("", "\n\nAttenzione: un'app non ha risposto, mancano link o cartelle.")
+        let warning = captured.complete ? "" : L("", "\n\nAttenzione: un'app non ha risposto, mancano link, cartelle o documenti.")
         let summary = windows.reversed().map { w -> String in
             var line = "• \(w.appName)"
             if let urls = w.urls, !urls.isEmpty { line += L("（\(urls.count) 个标签页）", " (\(urls.count) pannelli)") }
@@ -613,6 +613,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let detail = [path, tab.ssh].compactMap { $0 }.joined(separator: " → ")
                 if !detail.isEmpty { line += "\n     \(detail)" }
             }
+            for path in w.targets { line += "\n     \((path as NSString).abbreviatingWithTildeInPath)" }
             return line
         }.joined(separator: "\n")
 

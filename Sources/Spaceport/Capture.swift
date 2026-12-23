@@ -28,6 +28,17 @@ enum Capture {
         var terminalPool = terminalWindows(numbers(Config.terminalBundleID))
         if safariPool == nil || iTermPool == nil || terminalPool == nil { complete = false }
 
+        // Finder e tutte le altre app: cartella o documento, tramite Accessibilità
+        var infoByApp: [pid_t: [Int: AX.WindowInfo]] = [:]
+        for w in windows where !Restore.isScriptable(w.bundleID) && infoByApp[w.pid] == nil {
+            guard let info = AX.windowInfo(pid: w.pid) else {
+                log("\(w.appName) non risponde ad Accessibilità")
+                complete = false
+                continue
+            }
+            infoByApp[w.pid] = info
+        }
+
         var entries: [WindowEntry] = []
         // L'elenco va dalla finestra davanti a quella dietro; si salva al contrario
         for w in windows.reversed() {
@@ -46,6 +57,12 @@ enum Capture {
             case Config.terminalBundleID where terminalPool != nil:
                 guard let match = take(w.number, from: &terminalPool!) else { continue }
                 entry.directory = workingDirectory(in: processes(onTTY: match.tty))
+            case _ where !Restore.isScriptable(w.bundleID):
+                guard let info = infoByApp[w.pid]?[w.number] else { break }
+                if Editors.isZed(w.bundleID) {
+                    entry.project = Editors.zedProject(bundleID: w.bundleID, title: info.title, document: info.document)
+                }
+                if entry.project == nil { entry.document = info.document }
             default:
                 if let match = takeClosest(to: w.bounds, from: &browserPools[w.bundleID, default: []]) {
                     entry.urls = match.urls

@@ -50,6 +50,39 @@ enum AX {
         }
     }
 
+    struct WindowInfo {
+        let title: String
+        /// File o cartella mostrati nella finestra (per il Finder è la cartella)
+        let document: String?
+    }
+
+    /// Titolo e documento di ogni finestra, per numero. nil se l'app non risponde o manca il permesso.
+    static func windowInfo(pid: pid_t) -> [Int: WindowInfo]? {
+        guard isTrusted(prompt: false) else { return nil }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 1)
+        var value: CFTypeRef?
+        let result = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value)
+        if result == .cannotComplete { return nil }
+        guard result == .success, let windows = value as? [AXUIElement] else { return [:] }
+
+        var info: [Int: WindowInfo] = [:]
+        for window in windows {
+            var number: UInt32 = 0
+            guard _AXUIElementGetWindow(window, &number) == .success else { continue }
+            var document: CFTypeRef?
+            if AXUIElementCopyAttributeValue(window, kAXDocumentAttribute as CFString, &document) == .cannotComplete { return nil }
+            info[Int(number)] = WindowInfo(title: attribute(window, kAXTitleAttribute) ?? "",
+                                           document: (document as? String).flatMap(filePath))
+        }
+        return info
+    }
+
+    static func filePath(_ url: String) -> String? {
+        guard let url = URL(string: url), url.isFileURL else { return nil }
+        return url.path
+    }
+
     static func minimizedWindowNumbers(pid: pid_t) -> Set<Int> {
         let all: [AXUIElement] = attribute(AXUIElementCreateApplication(pid), kAXWindowsAttribute) ?? []
         var numbers = Set<Int>()

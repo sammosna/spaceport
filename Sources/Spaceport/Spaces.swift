@@ -85,6 +85,20 @@ enum Spaces {
         return ((display["Spaces"] as? [[String: Any]]) ?? []).map { spaceID($0).map(persistentKey(for:)) ?? "" }
     }
 
+    private typealias CopySpacesForWindows = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
+    private static let copySpacesForWindows: CopySpacesForWindows? = {
+        // Cercata a runtime: se manca, l'app funziona lo stesso
+        let library = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
+        return dlsym(library, "SLSCopySpacesForWindows").map { unsafeBitCast($0, to: CopySpacesForWindows.self) }
+    }()
+
+    /// Spazi in cui si trova una finestra; vuoto se è chiusa, nil se non si può sapere
+    static func spaces(ofWindow number: Int) -> [UInt64]? {
+        guard let copy = copySpacesForWindows,
+              let result = copy(connection, 7, [NSNumber(value: number)] as CFArray)?.takeRetainedValue() else { return nil }
+        return (result as? [NSNumber])?.map(\.uint64Value)
+    }
+
     /// Spazio corrente di un monitor, anche se è a schermo intero
     static func currentKey(on screen: NSScreen) -> String? {
         guard let space = display(for: screen)?["Current Space"] as? [String: Any] else { return nil }
@@ -177,6 +191,20 @@ enum WindowList {
         onCurrentSpace().filter { w in
             let center = CGPoint(x: w.bounds.midX, y: w.bounds.midY)
             return Geometry.screen(containing: center)?.frame == screen.frame
+        }
+    }
+
+    /// Vero se l'app ha finestre in un qualsiasi spazio. Le finestre chiuse ma tenute in memoria non contano.
+    static func hasWindowsAnywhere(pid: pid_t) -> Bool {
+        guard let info = CGWindowListCopyWindowInfo([.excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return true }
+        return info.contains { w in
+            guard (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
+                  (w[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+                  let number = (w[kCGWindowNumber as String] as? NSNumber)?.intValue,
+                  let boundsDict = w[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: boundsDict as CFDictionary),
+                  bounds.width > 80, bounds.height > 80 else { return false }
+            return Spaces.spaces(ofWindow: number).map { !$0.isEmpty } ?? true
         }
     }
 

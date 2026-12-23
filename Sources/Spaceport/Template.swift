@@ -43,6 +43,13 @@ struct WindowEntry: Codable {
     var directory: String?
     /// iTerm2: i pannelli della finestra
     var terminalTabs: [TerminalTab]?
+    /// Finder: la cartella. Altre app: il documento aperto nella finestra
+    var document: String?
+    /// Editor: le cartelle del progetto, al posto del singolo file
+    var project: [String]?
+
+    /// Quello che va riaperto nella finestra
+    var targets: [String] { project ?? document.map { [$0] } ?? [] }
 }
 
 struct TerminalTab: Codable, Equatable {
@@ -77,7 +84,7 @@ struct Template: Codable {
 extension WindowEntry {
     var contentSignature: String {
         let tabs = (terminalTabs ?? []).map { "\($0.directory ?? "")\t\($0.ssh ?? "")" }
-        return ([bundleID, directory ?? ""] + (urls ?? []) + tabs).joined(separator: "\n")
+        return ([bundleID, directory ?? ""] + (urls ?? []) + tabs + targets).joined(separator: "\n")
     }
 }
 
