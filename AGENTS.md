@@ -2,7 +2,7 @@
 
 App macOS da barra dei menu che dà nome e colore agli spazi virtuali (Mission Control), ne salva il contenuto e lo ripristina. Include un'estensione Raycast.
 
-È una versione personale di [Jyc323/Spaceport](https://github.com/Jyc323/Spaceport) (MIT), a partire dal commit `04650eb`, sul branch `safari-iterm`. `README.md` e `CHANGELOG.md` sono dell'originale e non descrivono le aggiunte: fa fede questo file.
+È una versione personale di [Jyc323/Spaceport](https://github.com/Jyc323/Spaceport) (MIT), a partire dal commit `04650eb`, sviluppata su `main`. `README.md` descrive questa versione; `CHANGELOG.md` e `README.zh-CN.md` sono dell'originale e non descrivono le aggiunte.
 
 ## Ambiente
 

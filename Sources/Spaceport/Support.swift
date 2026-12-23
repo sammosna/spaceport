@@ -36,7 +36,7 @@ enum Config {
     static var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
     }
-    static let homepage = "https://github.com/Jyc323/Spaceport"
+    static let homepage = "https://github.com/sammosna/spaceport"
 }
 
 // MARK: - 界面语言
